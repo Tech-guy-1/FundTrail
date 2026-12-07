@@ -1127,49 +1127,90 @@ input, select {
     }).catch(function () { ui.remExact = 'granted'; });
   }
 
-  // Android can silently drop a repeating alarm if the app is left unopened for days.
-  // So we schedule the next 60 reminders as separate one-off alarms, and top them up
-  // every time FundTrail is opened or brought back to the screen.
-  var REM_DAYS = 60;
+  // Android can silently drop a repeating alarm if the app is left unopened for days, so in the
+  // normal mode we schedule the next REM_DAYS reminders as separate alarms and top them up every
+  // time FundTrail is opened.
+  //
+  // Crash guard: if the phone's notification system ever crashes the app while a reminder is being
+  // set up, the next launch notices and steps down instead of crashing again:
+  //   level 0 = next 14 days of reminders, level 1 = one simple daily repeating reminder, level 2 = reminder paused.
+  var REM_DAYS = 14;
+  var REM_RANGE = 60; // ids from older versions that must be cleaned up
+  var K_TRY = 'fundtrail_rem_try', K_LVL = 'fundtrail_rem_lvl';
 
-  function remIds() {
-    var a = [];
-    for (var i = 0; i < REM_DAYS; i++) a.push({ id: REM_ID + i });
-    return a;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+
+  function remLevel() { var v = parseInt(lsGet(K_LVL), 10); return v >= 0 && v <= 2 ? v : 0; }
+
+  // Runs once when the app starts: a leftover "trying" flag means the last attempt never finished.
+  (function remCrashGuard() {
+    var t = lsGet(K_TRY);
+    if (t !== null) {
+      lsSet(K_LVL, String(Math.min(2, Math.max(remLevel(), (parseInt(t, 10) || 0) + 1))));
+      lsDel(K_TRY);
+    }
+  })();
+
+  function remResetLevel() { lsSet(K_LVL, '0'); lsDel(K_TRY); }
+
+  function remCancelOurs(ln) {
+    if (!ln.getPending) return Promise.resolve();
+    return ln.getPending().then(function (res) {
+      var mine = ((res && res.notifications) || []).filter(function (n) {
+        return n.id >= REM_ID && n.id < REM_ID + REM_RANGE;
+      }).map(function (n) { return { id: n.id }; });
+      return mine.length ? ln.cancel({ notifications: mine }) : null;
+    }).catch(function () {});
   }
 
   function remApply(ask) {
     var ln = lnPlugin();
     if (!ln) return Promise.resolve();
-    var r = state.reminder;
-    if (!r.on) {
+    if (ui.remBusy) return ui.remBusy;
+    var r = state.reminder, lvl = remLevel();
+    var done = function () { lsDel(K_TRY); ui.remBusy = null; };
+    lsSet(K_TRY, String(lvl)); // cleared as soon as we finish; if the app dies first, the guard above notices
+    var job;
+    if (r.on && lvl >= 2) {
+      // Paused after repeated crashes: make no calls into the notification system at all.
+      ui.remStatus = 'paused';
+      job = Promise.resolve();
+    } else if (!r.on) {
       ui.remStatus = 'off';
-      return ln.cancel({ notifications: remIds() }).catch(function () {});
-    }
-    return remEnsurePermission(ln, ask).then(function (ok) {
-      if (!ok) { ui.remStatus = 'denied'; return; }
-      return (ln.deleteChannel ? ln.deleteChannel({ id: 'daily-reminder' }).catch(function () {}) : Promise.resolve())
-        .then(function () {
-          return ln.createChannel({
-            id: REM_CHANNEL, name: 'Daily reminder', description: 'Reminds you to record the day’s transactions',
-            importance: 5, visibility: 1
-          });
+      job = remCancelOurs(ln);
+    } else {
+      job = remEnsurePermission(ln, ask).then(function (ok) {
+        if (!ok) { ui.remStatus = 'denied'; return remCancelOurs(ln); }
+        return ln.createChannel({
+          id: REM_CHANNEL, name: 'Daily reminder', description: 'Reminds you to record the day’s transactions',
+          importance: 4, visibility: 1
         }).catch(function () {})
-        .then(function () { return ln.cancel({ notifications: remIds() }).catch(function () {}); })
-        .then(function () {
-          var now = new Date(), list = [];
-          for (var i = 0; i < REM_DAYS; i++) {
-            var when = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, r.h, r.m, 0, 0);
-            if (when.getTime() <= now.getTime() + 5000) continue;
-            list.push({
-              id: REM_ID + i, title: REM_TITLE, body: REM_BODY, channelId: REM_CHANNEL,
-              schedule: { at: when, allowWhileIdle: true }
-            });
-          }
-          return list.length ? ln.schedule({ notifications: list }) : null;
-        })
-        .then(function () { ui.remStatus = 'on'; return remCheckExact(ln); });
-    }).catch(function () { ui.remStatus = 'error'; });
+          .then(function () { return remCancelOurs(ln); })
+          .then(function () {
+            if (lvl === 1) {
+              return ln.schedule({ notifications: [{
+                id: REM_ID, title: REM_TITLE, body: REM_BODY, channelId: REM_CHANNEL,
+                schedule: { on: { hour: r.h, minute: r.m }, allowWhileIdle: true }
+              }] });
+            }
+            var now = new Date(), list = [];
+            for (var i = 0; i < REM_DAYS; i++) {
+              var when = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, r.h, r.m, 0, 0);
+              if (when.getTime() <= now.getTime() + 5000) continue;
+              list.push({
+                id: REM_ID + i, title: REM_TITLE, body: REM_BODY, channelId: REM_CHANNEL,
+                schedule: { at: when, allowWhileIdle: true }
+              });
+            }
+            return list.length ? ln.schedule({ notifications: list }) : null;
+          })
+          .then(function () { ui.remStatus = 'on'; return remCheckExact(ln); });
+      });
+    }
+    ui.remBusy = job.then(function () { done(); }, function () { ui.remStatus = 'error'; done(); });
+    return ui.remBusy;
   }
 
   function remExactSettings() {
@@ -1185,8 +1226,9 @@ input, select {
     var r = state.reminder, st = ui.remStatus, msg = '';
     if (!r.on) msg = 'The reminder is off.';
     else if (st === 'denied') msg = 'Notifications are blocked. Turn them on for FundTrail in your phone’s Settings → Apps → FundTrail → Notifications, then come back here.';
+    else if (st === 'paused') msg = 'The reminder was paused because your phone’s notification system had a problem. Turn it off and on again to try once more.';
     else if (st === 'error') msg = 'Could not set the reminder. Try changing the time or turning it off and on.';
-    else msg = 'FundTrail will remind you at ' + remTime() + ' every day.';
+    else msg = 'FundTrail will remind you at ' + remTime() + ' every day.' + (remLevel() === 1 ? ' (simple mode)' : '');
     var exact = (r.on && st === 'on' && ui.remExact === 'denied') ?
       '<p class="muted">For the reminder to arrive exactly on time, allow exact alarms for FundTrail.</p>' +
       '<button class="btn block" data-action="remExact">Allow exact timing</button>' : '';
@@ -1325,6 +1367,7 @@ input, select {
       importData(t);
     } else if (t.id === 'rem-on') {
       state.reminder.on = t.value === '1';
+      if (state.reminder.on) remResetLevel();
       save();
       remApply(true).then(function () { render(true); });
     } else if (t.id === 'rem-time') {
@@ -1332,6 +1375,7 @@ input, select {
       if (tm && +tm[1] < 24 && +tm[2] < 60) {
         state.reminder.h = +tm[1];
         state.reminder.m = +tm[2];
+        remResetLevel();
         save();
         remApply(true).then(function () { render(true); toast('Reminder time saved'); });
       }
