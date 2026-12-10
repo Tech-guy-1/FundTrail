@@ -217,6 +217,13 @@ input, select {
 .pbar i { display: block; height: 100%; background: var(--brand); border-radius: 4px; }
 .pbar.red i { background: var(--neg); }
 
+/* Manage purposes */
+.ipick { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-top: 4px; }
+.ipick button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.ipick button.on { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.pcard { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.pcard:first-of-type { border-top: 0; padding-top: 0; }
+
 @media (max-width: 340px) {
   .top { font-size: 20px; }
   .total .big { font-size: 24px; }
@@ -242,7 +249,7 @@ input, select {
   var ICON = 'data:image/png;base64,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';
   var IS_FILE = location.protocol === 'file:';
 
-  var ROLES = [
+  var DEFAULT_PURPOSES = [
     { id: 'expenditure', icon: 'expenditure', label: 'Bills and utilities', hint: 'Rent, electricity, water, airtime and other bills.', tone: 'neg' },
     { id: 'investment', icon: 'investment', label: 'Investments', hint: 'Money you set aside to grow.', tone: 'pos' },
     { id: 'emergency', icon: 'emergency', label: 'Emergency fund', hint: 'Only for urgent, unexpected needs.', tone: 'pos' },
@@ -250,6 +257,10 @@ input, select {
     { id: 'flexible', icon: 'flexible', label: 'Flexible reserve', hint: 'Spare money you can use where it is needed.', tone: 'pos' },
     { id: 'personal', icon: 'personal', label: 'Personal development', hint: 'Courses, books and growing your skills.', tone: 'neg' }
   ];
+  var MAX_PURPOSES = 12;
+  function defaultPurposes() { return DEFAULT_PURPOSES.map(function (p) { return Object.assign({ def: true }, p); }); }
+  // The live list of purposes. It always starts as the defaults; the user's own changes live in state.purposes.
+  var ROLES = defaultPurposes();
 
   // Line icons (inline SVG, drawn in the current text colour).
   var ICONS = {
@@ -263,6 +274,22 @@ input, select {
     flexible: '<path d="M4 8h13a3 3 0 0 1 0 6H4"/><path d="M4 8v10h14"/><path d="M14 11h.01"/>',
     personal: '<path d="M12 4 2 9l10 5 10-5z"/><path d="M6 11.5V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.5"/>',
     business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 13h18"/>',
+    wallet: '<path d="M3 7a2 2 0 0 1 2-2h12v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14V9H5a2 2 0 0 1-2-2z"/><path d="M16 14h.01"/>',
+    piggy: '<path d="M5 11a7 6 0 0 1 12-3h2v3l2 1v3h-2l-1 3h-3v-2H9v2H6l-1-3a4 4 0 0 1 0-4z"/><path d="M15 10h.01"/>',
+    house: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>',
+    car: '<path d="M4 15v-4l2-5h12l2 5v4"/><path d="M4 15h16v3H4z"/><path d="M7 18v2M17 18v2M4 11h16"/>',
+    food: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 3c-2 2-2.5 5-2.5 8H17v10"/>',
+    heart: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.7A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>',
+    bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+    water: '<path d="M12 3s6 6 6 11a6 6 0 0 1-12 0c0-5 6-11 6-11z"/>',
+    phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    gift: '<path d="M4 9h16v11H4z"/><path d="M3 6h18v3H3zM12 6v14"/><path d="M12 6c-1-3-5-3-4 0M12 6c1-3 5-3 4 0"/>',
+    plane: '<path d="M2 13 22 5l-8 17-3-7z"/>',
+    cart: '<path d="M3 4h2l2 11h11l2-8H6"/><circle cx="9" cy="19" r="1"/><circle cx="17" cy="19" r="1"/>',
+    family: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4 1.5 4 4"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6v2M12 16v2"/>',
+    book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>'
   };
@@ -273,6 +300,9 @@ input, select {
       'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       ICONS[name] + '</svg>';
   }
+  // Icons a user can choose for a purpose.
+  var PICK_ICONS = ['expenditure', 'investment', 'emergency', 'business', 'flexible', 'personal', 'wallet', 'piggy', 'coin',
+    'house', 'car', 'food', 'cart', 'bolt', 'water', 'phone', 'heart', 'family', 'gift', 'plane', 'book', 'star'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var TYPE_LABEL = { deposit: 'Deposit', withdraw: 'Withdrawal', transfer: 'Transfer' };
 
@@ -437,7 +467,8 @@ input, select {
   }
 
   function newState() {
-    return { v: 1, onboarded: false, step: 0, accounts: [], roles: {}, tx: [], reminder: { on: true, h: 17, m: 0 } };
+    ROLES = defaultPurposes();
+    return { v: 1, onboarded: false, step: 0, accounts: [], roles: {}, purposes: ROLES, tx: [], reminder: { on: true, h: 17, m: 0 } };
   }
 
   function validState(o) {
@@ -475,9 +506,20 @@ input, select {
       t.date = /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : todayStr();
       t.ts = t.ts || 0;
     });
+    // Purposes: the defaults unless the user has changed them.
+    var seenP = {};
+    var ps = Array.isArray(o.purposes) ? o.purposes.filter(function (p) {
+      if (!p || typeof p.id !== 'string' || typeof p.label !== 'string' || seenP[p.id]) return false;
+      seenP[p.id] = true; return true;
+    }).slice(0, MAX_PURPOSES).map(function (p) {
+      return { id: p.id, label: p.label.trim().slice(0, 30) || 'Purpose', icon: ICONS[p.icon] ? p.icon : 'star',
+        tone: p.tone === 'neg' ? 'neg' : 'pos', hint: typeof p.hint === 'string' ? p.hint.slice(0, 80) : '', def: !!p.def };
+    }) : null;
+    o.purposes = ps || defaultPurposes();
+    ROLES = o.purposes;
     var ids = {};
     o.accounts.forEach(function (a) { ids[a.id] = true; });
-    Object.keys(o.roles).forEach(function (r) { if (!ids[o.roles[r]]) delete o.roles[r]; });
+    Object.keys(o.roles).forEach(function (r) { if (!ids[o.roles[r]] || !seenP[r] && ps) delete o.roles[r]; });
     o.onboarded = !!o.onboarded;
     if (!o.onboarded) o.step = o.accounts.length ? 2 : (o.step > 1 ? 1 : o.step);
     return o;
@@ -552,7 +594,7 @@ input, select {
       '<p class="made">Made by Vision Grid Technologies</p></div>' +
       '<div class="card"><ul class="how">' +
       '<li><div class="n">1</div><div><b>Add your bank accounts</b><span>Enter the name and account number of each one, or skip this and add them later.</span></div></li>' +
-      '<li><div class="n">2</div><div><b>Give each a purpose</b><span>Choose which account is for bills and utilities, investments, your emergency fund, business income, a flexible reserve and personal development.</span></div></li>' +
+      '<li><div class="n">2</div><div><b>Give each a purpose</b><span>Choose which account is for each purpose, such as bills, investments or your emergency fund. You can rename, add or remove purposes later in Settings.</span></div></li>' +
       '<li><div class="n">3</div><div><b>Record your money</b><span>Add deposits, withdrawals and transfers. FundTrail keeps every balance up to date.</span></div></li>' +
       '</ul></div>' +
       '<div class="card"><b>Private and offline</b><p class="muted" style="margin:6px 0 0">FundTrail works offline, and your data is kept on your phone.</p></div>' +
@@ -599,7 +641,7 @@ input, select {
 
   function roleBlocks() {
     return ROLES.map(function (r) {
-      return '<label for="role-' + r.id + '"><span class="lic">' + ic(r.icon, 16) + '</span>' + r.label + '<span class="badge">' + esc(r.hint) + '</span></label>' +
+      return '<label for="role-' + r.id + '"><span class="lic">' + ic(r.icon, 16) + '</span>' + r.label + (r.hint ? '<span class="badge">' + esc(r.hint) + '</span>' : '') + '</label>' +
         '<select id="role-' + r.id + '" data-role="' + r.id + '">' +
         accountOptions(state.roles[r.id], 'Choose account…') + '</select>';
     }).join('');
@@ -789,7 +831,8 @@ input, select {
       ui.persisted === true ? 'On: the browser will not clear your data to free up space.' :
       'Standard. Installing FundTrail to your home screen helps protect your data. Make a backup now and then.';
 
-    return '<div class="card"><h2>Purposes</h2>' + roleBlocks() + '</div>' +
+    return '<div class="card"><h2>Purposes</h2>' + roleBlocks() +
+      '<button class="btn block" data-action="managePurposes">Rename, add or remove purposes</button></div>' +
       '<div class="card"><h2>Accounts</h2>' + accRows + '</div>' +
       addForm +
       reminderCard() +
@@ -905,8 +948,50 @@ input, select {
     return true;
   }
 
+
+  /* ---------- manage purposes ---------- */
+
+  function viewManage() {
+    var cards = state.purposes.map(function (p) {
+      var icons = PICK_ICONS.map(function (k) {
+        return '<button type="button" class="' + (p.icon === k ? 'on' : '') + '" data-action="pickIcon" data-id="' + esc(p.id) + '" data-icon="' + k + '" aria-label="' + k + '">' + ic(k, 22) + '</button>';
+      }).join('');
+      return '<div class="pcard"><label for="pn-' + esc(p.id) + '" style="margin-top:0">Name</label>' +
+        '<input id="pn-' + esc(p.id) + '" data-pname="' + esc(p.id) + '" maxlength="30" autocomplete="off" value="' + esc(p.label) + '">' +
+        '<label>Icon</label><div class="ipick">' + icons + '</div>' +
+        '<label for="pt-' + esc(p.id) + '">Counts as</label>' +
+        '<select id="pt-' + esc(p.id) + '" data-ptone="' + esc(p.id) + '">' +
+        '<option value="pos"' + (p.tone === 'pos' ? ' selected' : '') + '>Asset (green): money you earn or keep</option>' +
+        '<option value="neg"' + (p.tone === 'neg' ? ' selected' : '') + '>Liability (red): money going out, like bills</option></select>' +
+        '<button class="btn danger block" data-action="delPurpose" data-id="' + esc(p.id) + '">Delete this purpose</button></div>';
+    }).join('') || '<div class="empty">No purposes. Tap “Add a purpose” or reset to the defaults.</div>';
+    var canAdd = state.purposes.length < MAX_PURPOSES;
+    return '<section class="screen"><div class="top">Edit purposes</div><div class="content">' +
+      '<p class="muted" style="margin-top:0">Rename a purpose, pick an icon, or add your own. Deleting a purpose never deletes any transactions. Each purpose counts as an asset (shown in green) or a liability (shown in red) in your net worth. The default purposes keep their usual setting until you change them.</p>' +
+      '<div class="card">' + cards + '</div>' +
+      (canAdd ? '<button class="btn block" data-action="addPurpose">Add a purpose</button>' : '<p class="muted">You can have up to ' + MAX_PURPOSES + ' purposes.</p>') +
+      '<button class="btn block" data-action="resetPurposes">Reset to the default purposes</button>' +
+      '</div><div class="foot"><button class="btn primary block" style="margin:0" data-action="doneManage">Done</button></div></section>';
+  }
+
+  function purposeById(id) {
+    for (var i = 0; i < state.purposes.length; i++) if (state.purposes[i].id === id) return state.purposes[i];
+    return null;
+  }
+
+  function resetPurposes() {
+    if (!confirm('Go back to the default purposes? Your own purposes will be removed, and the defaults get their original names and icons.')) return;
+    var fresh = defaultPurposes(), keep = {};
+    fresh.forEach(function (p) { keep[p.id] = true; });
+    Object.keys(state.roles).forEach(function (r) { if (!keep[r]) delete state.roles[r]; });
+    state.purposes = fresh;
+    ROLES = state.purposes;
+    save(); render(true); toast('Defaults restored');
+  }
+
   function viewMain() {
     if (ui.wrap) return viewWrap();
+    if (ui.manage) return viewManage();
     var titles = { home: 'FundTrail', add: 'Add transaction', history: 'History', settings: 'Settings' };
     var body = ui.tab === 'add' ? viewAdd() : ui.tab === 'history' ? viewHistory() :
       ui.tab === 'settings' ? viewSettings() : viewHome();
@@ -1288,6 +1373,34 @@ input, select {
         ui.tab = 'home';
         save(); requestPersist(); render(false); remApply(true).then(function () { if (ui.tab === 'settings') render(true); });
         break;
+      case 'managePurposes':
+        ui.manage = true; render(false);
+        break;
+      case 'doneManage':
+        ui.manage = false; render(false);
+        break;
+      case 'pickIcon':
+        var pp = purposeById(id);
+        if (pp && ICONS[el.getAttribute('data-icon')]) { pp.icon = el.getAttribute('data-icon'); save(); render(true); }
+        break;
+      case 'addPurpose':
+        if (state.purposes.length >= MAX_PURPOSES) return;
+        state.purposes.push({ id: 'p' + uid(), label: 'New purpose', icon: 'star', tone: 'pos', hint: '', def: false });
+        ROLES = state.purposes;
+        save(); render(true);
+        var cc = root.querySelector('.content'); if (cc) cc.scrollTop = cc.scrollHeight;
+        break;
+      case 'delPurpose':
+        var dp = purposeById(id);
+        if (!dp || !confirm('Delete “' + dp.label + '”? Your transactions are not affected.')) return;
+        state.purposes = state.purposes.filter(function (p) { return p.id !== id; });
+        ROLES = state.purposes;
+        delete state.roles[id];
+        save(); render(true);
+        break;
+      case 'resetPurposes':
+        resetPurposes();
+        break;
       case 'openWrap':
         ui.wrap = true; render(false);
         break;
@@ -1355,6 +1468,14 @@ input, select {
       if (t.value) state.roles[role] = t.value; else delete state.roles[role];
       save();
       if (!state.onboarded) render(true); else toast('Saved');
+    } else if (t.getAttribute && t.getAttribute('data-pname')) {
+      var pn = purposeById(t.getAttribute('data-pname'));
+      var nv = t.value.trim().slice(0, 30);
+      if (pn && nv) { pn.label = nv; save(); toast('Saved'); }
+      else if (pn) { t.value = pn.label; }
+    } else if (t.getAttribute && t.getAttribute('data-ptone')) {
+      var pt = purposeById(t.getAttribute('data-ptone'));
+      if (pt) { pt.tone = t.value === 'neg' ? 'neg' : 'pos'; save(); toast('Saved'); }
     } else if (t.id === 'hmonth') {
       ui.month = t.value;
       ui.shown = 30;
