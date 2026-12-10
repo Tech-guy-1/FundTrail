@@ -119,4 +119,112 @@ if os.path.exists(sp):
         with open(sp, 'w') as f:
             f.write(s)
 
+# ---- App lock: a small native plugin that asks Android for the phone's own lock (fingerprint/face/PIN/pattern/password).
+pkg_dir = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'fundtrail', 'savings')
+os.makedirs(pkg_dir, exist_ok=True)
+with open(os.path.join(pkg_dir, 'AppLockPlugin.java'), 'w') as f:
+    f.write("""package com.fundtrail.savings;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "AppLock")
+public class AppLockPlugin extends Plugin {
+    private static final int AUTH =
+        BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+
+    @PluginMethod
+    public void isAvailable(PluginCall call) {
+        int r = BiometricManager.from(getContext()).canAuthenticate(AUTH);
+        JSObject o = new JSObject();
+        o.put("available", r == BiometricManager.BIOMETRIC_SUCCESS);
+        o.put("code", r);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void authenticate(final PluginCall call) {
+        final AppCompatActivity activity = getActivity();
+        if (activity == null) {
+            call.reject("No activity");
+            return;
+        }
+        final String title = call.getString("title", "Unlock FundTrail");
+        final String subtitle = call.getString("subtitle", "");
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    BiometricPrompt prompt = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                JSObject o = new JSObject();
+                                o.put("success", true);
+                                call.resolve(o);
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                JSObject o = new JSObject();
+                                o.put("success", false);
+                                o.put("code", errorCode);
+                                o.put("message", errString.toString());
+                                call.resolve(o);
+                            }
+                        });
+                    BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(title)
+                        .setSubtitle(subtitle)
+                        .setAllowedAuthenticators(AUTH)
+                        .build();
+                    prompt.authenticate(info);
+                } catch (Exception e) {
+                    call.reject(e.getMessage());
+                }
+            }
+        });
+    }
+}
+""")
+with open(os.path.join(pkg_dir, 'MainActivity.java'), 'w') as f:
+    f.write("""package com.fundtrail.savings;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppLockPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+""")
+
+bperm = '<uses-permission android:name="android.permission.USE_BIOMETRIC" />'
+with open(mp) as f:
+    m2 = f.read()
+if bperm not in m2:
+    m2 = m2.replace('</manifest>', '    ' + bperm + '\n</manifest>')
+    with open(mp, 'w') as f:
+        f.write(m2)
+
+gp = os.path.join(ROOT, 'android', 'app', 'build.gradle')
+with open(gp) as f:
+    g = f.read()
+if 'androidx.biometric' not in g:
+    g = g.replace('dependencies {', "dependencies {\n    implementation 'androidx.biometric:biometric:1.1.0'", 1)
+    with open(gp, 'w') as f:
+        f.write(g)
+
 print('Branding applied (%d splash images replaced).' % count)
