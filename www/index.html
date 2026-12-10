@@ -224,6 +224,28 @@ input, select {
 .pcard { border-top: 1px solid var(--line); padding: 12px 0 4px; }
 .pcard:first-of-type { border-top: 0; padding-top: 0; }
 
+/* App lock */
+.lockscreen { align-items: center; justify-content: center; text-align: center; padding: 24px; animation: lockin .25s ease both; transition: opacity .35s ease, transform .35s ease; }
+.lockscreen.out { opacity: 0; transform: scale(1.05); }
+.lockscreen h1 { margin: 0 0 6px; font-size: 24px; }
+.lockscreen p { margin: 0 0 22px; color: var(--muted); max-width: 300px; }
+.lockscreen .btn { min-width: 200px; }
+.lockring { position: relative; width: 112px; height: 112px; border-radius: 50%; background: var(--tint); color: var(--brand);
+  margin-bottom: 22px; animation: lockpulse 2.4s ease-in-out infinite; transition: background .3s ease, color .3s ease, transform .3s ease; }
+.lockring .i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transition: opacity .25s ease, transform .35s ease; }
+.lockring .i.open { opacity: 0; transform: scale(.6) rotate(-14deg); }
+.unlocking .lockring { background: var(--pos); color: #fff; transform: scale(1.12); animation: none; }
+.unlocking .lockring .i.closed { opacity: 0; transform: scale(.6) rotate(14deg); }
+.unlocking .lockring .i.open { opacity: 1; transform: none; }
+@keyframes lockpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(15,118,110,.28); } 50% { box-shadow: 0 0 0 16px rgba(15,118,110,0); } }
+@keyframes lockin { from { opacity: 0; } to { opacity: 1; } }
+.screen.enter { animation: appin .45s ease both; }
+@keyframes appin { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .lockscreen, .lockring, .screen.enter { animation: none; }
+  .lockscreen, .lockring, .lockring .i { transition: none; }
+}
+
 @media (max-width: 340px) {
   .top { font-size: 20px; }
   .total .big { font-size: 24px; }
@@ -290,6 +312,8 @@ input, select {
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
     coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6v2M12 16v2"/>',
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>',
+    unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-1.9"/><path d="M12 15v2"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>'
   };
@@ -311,7 +335,7 @@ input, select {
   var state = null;
   var ui = {
     tab: 'home',
-    form: { type: 'deposit', acc: '', to: '', amt: '', date: '', note: '' },
+    form: { type: 'deposit', acc: '', to: '', p: '', pt: '', amt: '', date: '', note: '' },
     editId: null,
     filter: '',
     month: '',
@@ -500,6 +524,9 @@ input, select {
     o.accounts.forEach(function (a) {
       a.number = String(a.number || '');
       a.opening = isFinite(a.opening) ? a.opening : 0;
+      var al = {};
+      if (a.alloc && typeof a.alloc === 'object') Object.keys(a.alloc).forEach(function (k) { if (isFinite(a.alloc[k])) al[k] = Math.round(a.alloc[k]); });
+      a.alloc = al;
     });
     o.tx.forEach(function (t) {
       t.note = t.note ? String(t.note) : '';
@@ -521,6 +548,7 @@ input, select {
     o.accounts.forEach(function (a) { ids[a.id] = true; });
     Object.keys(o.roles).forEach(function (r) { if (!ids[o.roles[r]] || !seenP[r] && ps) delete o.roles[r]; });
     o.onboarded = !!o.onboarded;
+    o.appLock = !!o.appLock;
     if (!o.onboarded) o.step = o.accounts.length ? 2 : (o.step > 1 ? 1 : o.step);
     return o;
   }
@@ -553,17 +581,47 @@ input, select {
     return b;
   }
 
-  // Assets = money in accounts that hold investments, emergency fund, business income,
-  // flexible reserve (or have no purpose). Liabilities = money in accounts used only for
-  // bills and utilities / personal development, since that money is going out.
-  function netWorth(ym) {
-    var b = balancesAsOf(ym), assets = 0, liab = 0;
+  // Purposes that use an account. When an account has two or more purposes, its money is split between
+  // them: each purpose has a starting amount (account.alloc) plus the transactions tagged with that purpose.
+  function acctPurposes(accId) {
+    return ROLES.filter(function (r) { return state.roles[r.id] === accId; });
+  }
+
+  function purposeBalances(ym) {
+    ym = ym || 'all';
+    var b = balancesAsOf(ym), by = {}, unalloc = [], unassigned = [];
     state.accounts.forEach(function (a) {
-      var tones = ROLES.filter(function (r) { return state.roles[r.id] === a.id; })
-        .map(function (r) { return r.tone; });
-      var onlyOut = tones.length > 0 && tones.every(function (t) { return t === 'neg'; });
-      if (onlyOut) liab += b[a.id]; else assets += b[a.id];
+      var ps = acctPurposes(a.id);
+      if (!ps.length) { unassigned.push({ acc: a, bal: b[a.id] }); return; }
+      if (ps.length === 1) { by[ps[0].id] = b[a.id]; return; }
+      var sum = 0;
+      ps.forEach(function (p) {
+        var v = (a.alloc && a.alloc[p.id]) || 0;
+        state.tx.forEach(function (t) {
+          if (ym !== 'all' && String(t.date).slice(0, 7) > ym) return;
+          if (t.acc === a.id && t.p === p.id) {
+            if (t.type === 'deposit') v += t.amt;
+            else if (t.type === 'withdraw') v -= t.amt;
+            else if (t.to in b) v -= t.amt;
+          }
+          if (t.type === 'transfer' && t.to === a.id && t.pt === p.id && t.acc in b) v += t.amt;
+        });
+        by[p.id] = v; sum += v;
+      });
+      unalloc.push({ acc: a, bal: b[a.id] - sum });
     });
+    return { by: by, unalloc: unalloc, unassigned: unassigned };
+  }
+
+  // Assets = purposes set as assets, plus money not yet given a purpose.
+  // Liabilities = purposes set as liabilities (for example bills and utilities).
+  function netWorth(ym) {
+    var pb = purposeBalances(ym), assets = 0, liab = 0;
+    ROLES.forEach(function (r) {
+      if (!(r.id in pb.by)) return;
+      if (r.tone === 'neg') liab += pb.by[r.id]; else assets += pb.by[r.id];
+    });
+    pb.unalloc.concat(pb.unassigned).forEach(function (x) { assets += x.bal; });
     return { assets: assets, liab: liab, net: assets - liab };
   }
 
@@ -663,6 +721,8 @@ input, select {
     var to = t.to ? byId(t.to) : null;
     var title = t.note ? t.note : TYPE_LABEL[t.type];
     var where = t.type === 'transfer' ? esc(nm(a)) + ' ' + ic('arrow', 13) + ' ' + esc(nm(to)) : esc(nm(a));
+    var pl = t.p && t.type !== 'transfer' ? purposeById(t.p) : null;
+    if (pl) where += ' · ' + esc(pl.label);
     var cls = t.type === 'deposit' ? 'pos' : (t.type === 'withdraw' ? 'neg' : '');
     var sign = t.type === 'deposit' ? '+' : (t.type === 'withdraw' ? '−' : '');
     return '<div class="row"><div class="grow"><div class="wrap"><b>' + esc(title) + '</b></div>' +
@@ -683,13 +743,31 @@ input, select {
       else if (t.type === 'withdraw') out += t.amt;
     });
 
-    var purposes = ROLES.map(function (r) {
+    var pbal = purposeBalances('all');
+    function purposeRow(r) {
       var a = byId(state.roles[r.id]);
+      var shared = a && acctPurposes(a.id).length > 1;
       return '<div class="row"><div class="ico">' + ic(r.icon, 20) + '</div><div class="grow">' +
-        '<div class="wrap"><b>' + r.label + '</b></div>' +
-        '<div class="muted ellip">' + (a ? esc(a.name) : 'Not assigned') + '</div></div>' +
-        '<div class="amt ' + (a ? r.tone : '') + '">' + (a ? money(b[a.id]) : '—') + '</div></div>';
-    }).join('');
+        '<div class="wrap"><b>' + esc(r.label) + '</b></div>' +
+        '<div class="muted ellip">' + (a ? esc(a.name) + (shared ? ' · shared' : '') : 'Not assigned') + '</div></div>' +
+        '<div class="amt ' + (a ? r.tone : '') + '">' + (a ? money(pbal.by[r.id]) : '—') + '</div></div>';
+    }
+    // Assets always come first, liabilities always last (whatever order the purposes were added in).
+    var purposes = ROLES.filter(function (r) { return r.tone !== 'neg'; }).map(purposeRow).join('');
+    pbal.unalloc.forEach(function (u) {
+      if (Math.abs(u.bal) < 1) return;
+      purposes += '<div class="row"><div class="grow"><div class="wrap"><b>Not yet split</b></div>' +
+        '<div class="muted wrap">' + esc(u.acc.name) + (u.bal < 0 ? ' · more is split than the account holds' : ' · not given to a purpose yet') + '</div></div>' +
+        '<div class="amt ' + (u.bal < 0 ? 'neg' : '') + '">' + money(u.bal) + '</div>' +
+        '<button class="btn sm" data-action="splitAcc" data-id="' + esc(u.acc.id) + '">Split</button></div>';
+    });
+    purposes += ROLES.filter(function (r) { return r.tone === 'neg'; }).map(purposeRow).join('');
+    state.accounts.forEach(function (a) {
+      if (acctPurposes(a.id).length > 1 && !pbal.unalloc.some(function (u) { return u.acc.id === a.id && Math.abs(u.bal) >= 1; })) {
+        purposes += '<div class="row"><div class="grow muted wrap">' + esc(a.name) + ' is shared by several purposes.</div>' +
+          '<button class="btn sm" data-action="splitAcc" data-id="' + esc(a.id) + '">Adjust split</button></div>';
+      }
+    });
 
     var recent = sortedTx().slice(0, 5);
     var recentHtml = recent.length ?
@@ -722,6 +800,15 @@ input, select {
       f.to = other ? other.id : '';
     }
     if (!f.date) f.date = todayStr();
+    function pSelect(id, accId, cur, label) {
+      var ps = acctPurposes(accId);
+      if (ps.length < 2) return '';
+      return '<div class="fld"><label for="' + id + '">' + label + '</label><select id="' + id + '">' + ps.map(function (r) {
+        return '<option value="' + esc(r.id) + '"' + (r.id === cur ? ' selected' : '') + '>' + esc(r.label) + '</option>';
+      }).join('') + '</select></div>';
+    }
+    var srcP = pSelect('f-p', f.acc, f.p, f.type === 'deposit' ? 'Into purpose' : 'From purpose');
+    var dstP = f.type === 'transfer' ? pSelect('f-pt', f.to, f.pt, 'Into purpose') : '';
 
     var seg = ['deposit', 'withdraw', 'transfer'].map(function (t) {
       return '<button type="button" class="' + (f.type === t ? 'on' : '') + '" data-action="ttype" data-type="' + t + '">' + TYPE_LABEL[t] + '</button>';
@@ -738,8 +825,8 @@ input, select {
       '<div class="seg">' + seg + '</div>' +
       '<div class="flds">' +
       '<div class="fld"><label for="f-acc">' + (f.type === 'deposit' ? 'Into account' : 'From account') + '</label>' +
-      '<select id="f-acc">' + accountOptions(f.acc) + '</select></div>' +
-      toBlock +
+      '<select id="f-acc">' + accountOptions(f.acc) + '</select></div>' + srcP +
+      toBlock + dstP +
       '<div class="fld"><label for="f-amt">Amount (MK)</label>' +
       '<input id="f-amt" inputmode="decimal" autocomplete="off" placeholder="0.00" value="' + esc(f.amt) + '"></div>' +
       '<div class="fld"><label for="f-date">Date</label>' +
@@ -835,6 +922,7 @@ input, select {
       '<button class="btn block" data-action="managePurposes">Rename, add or remove purposes</button></div>' +
       '<div class="card"><h2>Accounts</h2>' + accRows + '</div>' +
       addForm +
+      appLockCard() +
       reminderCard() +
       '<div class="card"><h2>Backup</h2>' +
       '<p class="muted" style="margin-top:0">Your data lives only on this phone. Save a backup file so you can restore it if you ever clear the app’s data or change phones.</p>' +
@@ -915,11 +1003,16 @@ input, select {
       return pitem(x.a.name, purposeText(x.a.id), money(x.v), pct(x.v, w.out), true);
     }).join('') : '<div class="empty">Nothing spent yet.</div>';
 
-    var b = balances(), totalPos = 0;
-    state.accounts.forEach(function (a) { if (b[a.id] > 0) totalPos += b[a.id]; });
-    var assetList = state.accounts.filter(function (a) { return b[a.id] > 0; })
-      .sort(function (x, y) { return b[y.id] - b[x.id]; })
-      .map(function (a) { return pitem(a.name, purposeText(a.id), money(b[a.id]), pct(b[a.id], totalPos), false); }).join('') ||
+    var pbw = purposeBalances('all'), lines = [], totalPos = 0;
+    ROLES.forEach(function (r) {
+      var v = pbw.by[r.id], ac = byId(state.roles[r.id]);
+      if (v > 0) lines.push({ t: r.label, s: ac ? ac.name : '', v: v });
+    });
+    pbw.unalloc.forEach(function (u) { if (u.bal > 0) lines.push({ t: 'Not yet split', s: u.acc.name, v: u.bal }); });
+    pbw.unassigned.forEach(function (u) { if (u.bal > 0) lines.push({ t: u.acc.name, s: 'No purpose', v: u.bal }); });
+    lines.sort(function (x, y) { return y.v - x.v; });
+    lines.forEach(function (l) { totalPos += l.v; });
+    var assetList = lines.map(function (l) { return pitem(l.t, l.s, money(l.v), pct(l.v, totalPos), false); }).join('') ||
       '<div class="empty">No money in your accounts right now.</div>';
     var nwv = netWorth('all');
     var nwCls = nwv.net < 0 ? 'neg' : (nwv.net > 0 ? 'pos' : '');
@@ -989,8 +1082,49 @@ input, select {
     save(); render(true); toast('Defaults restored');
   }
 
+
+  /* ---------- split an account between its purposes ---------- */
+
+  function viewSplit() {
+    var a = byId(ui.split);
+    if (!a) { ui.split = null; return viewMain(); }
+    var ps = acctPurposes(a.id), pb = purposeBalances('all'), bal = balances()[a.id];
+    var fields = ps.map(function (p) {
+      return '<label for="sp-' + esc(p.id) + '"><span class="lic">' + ic(p.icon, 16) + '</span>' + esc(p.label) + '</label>' +
+        '<input id="sp-' + esc(p.id) + '" inputmode="decimal" autocomplete="off" value="' + ((pb.by[p.id] || 0) / 100).toFixed(2) + '">';
+    }).join('');
+    return '<section class="screen"><div class="top">Split ' + esc(a.name) + '</div><div class="content">' +
+      '<p class="muted" style="margin-top:0">' + esc(a.name) + ' holds <b>' + money(bal) + '</b> and is used by ' + ps.length + ' purposes. ' +
+      'Enter how much of it belongs to each purpose right now. Anything you leave out stays “not yet split”. ' +
+      'From now on, deposits and withdrawals on this account ask which purpose they belong to.</p>' +
+      '<div class="card">' + fields + '<p class="err" id="err"></p></div>' +
+      '</div><div class="foot"><button class="btn" data-action="cancelSplit">Cancel</button>' +
+      '<button class="btn primary" data-action="saveSplit">Save split</button></div></section>';
+  }
+
+  function saveSplit() {
+    var a = byId(ui.split);
+    if (!a) return;
+    var ps = acctPurposes(a.id), pb = purposeBalances('all'), bal = balances()[a.id], vals = {}, sum = 0;
+    for (var i = 0; i < ps.length; i++) {
+      var raw = ($('#sp-' + ps[i].id).value || '').trim();
+      var v = raw === '' ? 0 : parseAmount(raw);
+      if (v === null || v > MAX_AMT) return err('Enter amounts like 25000 or 1500.50 (no negatives).');
+      vals[ps[i].id] = v; sum += v;
+    }
+    if (sum > bal) return err('The amounts add up to ' + money(sum) + ', which is more than the ' + money(bal) + ' in this account.');
+    if (!a.alloc) a.alloc = {};
+    ps.forEach(function (p) {
+      var tagged = (pb.by[p.id] || 0) - (a.alloc[p.id] || 0); // movement from tagged transactions
+      a.alloc[p.id] = vals[p.id] - tagged;
+    });
+    ui.split = null;
+    save(); render(true); toast('Split saved');
+  }
+
   function viewMain() {
     if (ui.wrap) return viewWrap();
+    if (ui.split) return viewSplit();
     if (ui.manage) return viewManage();
     var titles = { home: 'FundTrail', add: 'Add transaction', history: 'History', settings: 'Settings' };
     var body = ui.tab === 'add' ? viewAdd() : ui.tab === 'history' ? viewHistory() :
@@ -1000,7 +1134,7 @@ input, select {
         return '<button class="tab' + (ui.tab === t[0] ? ' on' : '') + '" data-action="tab" data-tab="' + t[0] + '">' +
           ic(t[1], 24) + '<span>' + t[2] + '</span></button>';
       }).join('');
-    return '<section class="screen"><div class="top">' + titles[ui.tab] + '</div>' +
+    return '<section class="screen' + (ui.enter ? ' enter' : '') + '"><div class="top">' + titles[ui.tab] + '</div>' +
       '<div class="content' + (ui.tab === 'add' ? ' fill' : '') + '">' + body + '</div><nav class="tabs">' + tabs + '</nav></section>';
   }
 
@@ -1010,6 +1144,8 @@ input, select {
     var html;
     if (!state.onboarded) {
       html = state.step === 1 ? viewAccountsStep() : state.step >= 2 ? viewRolesStep() : viewWelcome();
+    } else if (ui.locked) {
+      html = viewLock();
     } else {
       html = viewMain();
     }
@@ -1021,7 +1157,7 @@ input, select {
   /* ---------- actions ---------- */
 
   function capture() {
-    var map = { acc: '#f-acc', to: '#f-to', amt: '#f-amt', date: '#f-date', note: '#f-note' };
+    var map = { acc: '#f-acc', to: '#f-to', p: '#f-p', pt: '#f-pt', amt: '#f-amt', date: '#f-date', note: '#f-note' };
     Object.keys(map).forEach(function (k) {
       var el = $(map[k]);
       if (el) ui.form[k] = el.value;
@@ -1107,8 +1243,22 @@ input, select {
       var bal = balances()[f.acc];
       if (bal < amt) return err('Not enough money in ' + from.name + ' (' + money(bal) + ').');
     }
+    var srcPs = acctPurposes(f.acc), pid = '', pidTo = '';
+    if (srcPs.length > 1) {
+      var sp = srcPs.filter(function (r) { return r.id === f.p; })[0] || srcPs[0];
+      pid = sp.id;
+      if (f.type !== 'deposit') {
+        var have = purposeBalances('all').by[pid];
+        if (have < amt) return err('Not enough in “' + sp.label + '” (' + money(have) + '). Use Split on Home to move money between purposes.');
+      }
+    }
+    if (f.type === 'transfer') {
+      var dstPs = acctPurposes(f.to);
+      if (dstPs.length > 1) pidTo = (dstPs.filter(function (r) { return r.id === f.pt; })[0] || dstPs[0]).id;
+    }
     var t = { id: uid(), type: f.type, acc: f.acc, amt: amt, note: f.note.trim().slice(0, 60), date: f.date, ts: Date.now() };
-    if (f.type === 'transfer') t.to = f.to;
+    if (pid) t.p = pid;
+    if (f.type === 'transfer') { t.to = f.to; if (pidTo) t.pt = pidTo; }
     state.tx.push(t);
     f.amt = '';
     f.note = '';
@@ -1175,7 +1325,7 @@ input, select {
     ui.tab = 'home';
     ui.editId = null;
     ui.filter = '';
-    ui.form = { type: 'deposit', acc: '', to: '', amt: '', date: todayStr(), note: '' };
+    ui.form = { type: 'deposit', acc: '', to: '', p: '', pt: '', amt: '', date: todayStr(), note: '' };
     save();
     render(false);
   }
@@ -1306,6 +1456,112 @@ input, select {
     }
   }
 
+
+  /* ---------- app lock (uses the phone's own screen lock: fingerprint, face, PIN, pattern or password) ---------- */
+
+  var LOCK_AFTER_MS = 10000; // lock again after the app has been out of sight for 10 seconds
+
+  function lockPlugin() {
+    var c = window.Capacitor;
+    return (c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.AppLock) || null;
+  }
+
+  function authBusy() { return !!ui.authing || Date.now() < (ui.authUntil || 0); }
+
+  // Resolves { ok, unavailable }. If the phone has no screen lock any more, or the lock feature itself
+  // errors, we let the person in (failOpen) rather than lock them out of their own data.
+  function lockAuth(title, subtitle, failOpen) {
+    var pl = lockPlugin();
+    if (!pl) return Promise.resolve({ ok: !!failOpen, unavailable: true });
+    ui.authing = true;
+    var finish = function (r) { ui.authing = false; ui.authUntil = Date.now() + 1500; return r; };
+    return pl.isAvailable().then(function (a) {
+      if (!a || !a.available) return finish({ ok: !!failOpen, unavailable: true });
+      return pl.authenticate({ title: title, subtitle: subtitle }).then(function (res) {
+        return finish({ ok: !!(res && res.success), cancelled: !(res && res.success) });
+      });
+    }).catch(function () { return finish({ ok: !!failOpen, unavailable: true, error: true }); });
+  }
+
+  function viewLock() {
+    return '<section class="screen lockscreen" id="lockscreen">' +
+      '<div class="lockring"><span class="i closed">' + ic('lock', 52) + '</span><span class="i open">' + ic('unlock', 52) + '</span></div>' +
+      '<h1>FundTrail is locked</h1>' +
+      '<p>' + (ui.lockMsg ? esc(ui.lockMsg) : 'Use your fingerprint, face, PIN, pattern or password to open it.') + '</p>' +
+      '<button class="btn primary" data-action="unlock">Unlock</button></section>';
+  }
+
+  function unlockNow() {
+    if (!ui.locked || ui.authing) return;
+    ui.lockMsg = '';
+    lockAuth('Unlock FundTrail', 'Confirm it is you', true).then(function (r) {
+      if (!ui.locked) return;
+      if (r.ok) return playUnlock();
+      ui.lockMsg = 'Not unlocked yet. Tap Unlock to try again.';
+      render(false);
+    });
+  }
+
+  // Unlock transition: the padlock opens and turns green, the lock screen fades away, and the app slides in.
+  function playUnlock() {
+    var el = document.getElementById('lockscreen');
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var go = function () {
+      ui.locked = false;
+      ui.enter = true;
+      render(false);
+      ui.enter = false;
+    };
+    if (!el || reduce) { go(); return; }
+    el.classList.add('unlocking');
+    setTimeout(function () { el.classList.add('out'); }, 550);
+    setTimeout(go, 900);
+  }
+
+  function lockApp() {
+    if (!state || !state.onboarded || !state.appLock || !lockPlugin() || ui.locked) return;
+    ui.locked = true;
+    ui.lockMsg = '';
+    render(false);
+    unlockNow();
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      if (!authBusy()) ui.hiddenAt = Date.now();
+      return;
+    }
+    var away = ui.hiddenAt ? Date.now() - ui.hiddenAt : 0;
+    ui.hiddenAt = null;
+    if (away >= LOCK_AFTER_MS && !authBusy()) lockApp();
+  });
+
+  function appLockCard() {
+    if (!lockPlugin()) return '';
+    var on = !!state.appLock;
+    return '<div class="card"><h2>App lock</h2>' +
+      '<label for="applock" style="margin-top:0">Ask for my phone’s lock to open FundTrail</label>' +
+      '<select id="applock"><option value="1"' + (on ? ' selected' : '') + '>On</option>' +
+      '<option value="0"' + (on ? '' : ' selected') + '>Off</option></select>' +
+      '<p class="muted wrap" style="margin-bottom:0">Uses the same fingerprint, face, PIN, pattern or password you use to unlock your phone. ' +
+      'FundTrail locks again after it has been out of sight for 10 seconds. If your phone no longer has a screen lock, FundTrail opens normally.</p></div>';
+  }
+
+  function changeAppLock(want) {
+    if (!lockPlugin()) return;
+    var title = want ? 'Turn on app lock' : 'Turn off app lock';
+    lockAuth(title, 'Confirm it is you', false).then(function (r) {
+      if (r.ok && !r.unavailable) {
+        state.appLock = want; save(); toast(want ? 'App lock is on' : 'App lock is off');
+      } else if (r.unavailable) {
+        toast('Set up a screen lock (fingerprint, PIN, pattern or password) in your phone’s settings first.');
+      } else {
+        toast('Not changed.');
+      }
+      render(true);
+    });
+  }
+
   function reminderCard() {
     if (!lnPlugin()) return '';
     var r = state.reminder, st = ui.remStatus, msg = '';
@@ -1372,6 +1628,18 @@ input, select {
         state.onboarded = true;
         ui.tab = 'home';
         save(); requestPersist(); render(false); remApply(true).then(function () { if (ui.tab === 'settings') render(true); });
+        break;
+      case 'splitAcc':
+        ui.split = id; render(false);
+        break;
+      case 'cancelSplit':
+        ui.split = null; render(false);
+        break;
+      case 'saveSplit':
+        saveSplit();
+        break;
+      case 'unlock':
+        unlockNow();
         break;
       case 'managePurposes':
         ui.manage = true; render(false);
@@ -1467,7 +1735,9 @@ input, select {
     if (role) {
       if (t.value) state.roles[role] = t.value; else delete state.roles[role];
       save();
-      if (!state.onboarded) render(true); else toast('Saved');
+      if (!state.onboarded) render(true);
+      else if (t.value && acctPurposes(t.value).length > 1) toast('Shared account: tap Split on Home to set each amount');
+      else toast('Saved');
     } else if (t.getAttribute && t.getAttribute('data-pname')) {
       var pn = purposeById(t.getAttribute('data-pname'));
       var nv = t.value.trim().slice(0, 30);
@@ -1476,6 +1746,8 @@ input, select {
     } else if (t.getAttribute && t.getAttribute('data-ptone')) {
       var pt = purposeById(t.getAttribute('data-ptone'));
       if (pt) { pt.tone = t.value === 'neg' ? 'neg' : 'pos'; save(); toast('Saved'); }
+    } else if (t.id === 'f-acc' || t.id === 'f-to') {
+      capture(); render(true);
     } else if (t.id === 'hmonth') {
       ui.month = t.value;
       ui.shown = 30;
@@ -1486,6 +1758,8 @@ input, select {
       render(true);
     } else if (t.id === 'importfile') {
       importData(t);
+    } else if (t.id === 'applock') {
+      changeAppLock(t.value === '1');
     } else if (t.id === 'rem-on') {
       state.reminder.on = t.value === '1';
       if (state.reminder.on) remResetLevel();
@@ -1509,8 +1783,10 @@ input, select {
     ui.form.date = todayStr();
     load().then(function (s) {
       state = s && validState(s) ? normalize(s) : newState();
+      if (state.onboarded && state.appLock && lockPlugin()) ui.locked = true;
       wrapAutoOpen();
       render(false);
+      if (ui.locked) unlockNow();
       requestPersist();
       if (state.onboarded) remApply(false);
     }).catch(function () {
